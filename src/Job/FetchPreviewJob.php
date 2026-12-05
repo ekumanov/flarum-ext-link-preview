@@ -65,7 +65,19 @@ class FetchPreviewJob extends AbstractJob
     /** All HTTP work, icons included, must be done by this. */
     private const WORK_BUDGET_SECONDS = 20.0;
 
-    public function __construct(public readonly int $previewId) {}
+    /**
+     * Queued only once the surrounding DB transaction commits (and dropped if
+     * it rolls back). A new discussion's first post — and with it the preview
+     * row — is written inside the discussion's transaction, so a job pushed
+     * straight to Redis could be popped by an idle worker before the row
+     * existed: Preview::find() came back null, the job exited as if the row
+     * had been deleted, and the card waited for the 5-minute sweep. Outside a
+     * transaction the push happens immediately, exactly as before.
+     */
+    public function __construct(public readonly int $previewId)
+    {
+        $this->afterCommit = true;
+    }
 
     public function handle(
         SafeHttpClient $client,

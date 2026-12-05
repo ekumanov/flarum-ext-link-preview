@@ -15,11 +15,14 @@ use Flarum\Post\Event\Posted;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
 use Illuminate\Cache\ArrayStore;
+use Illuminate\Container\Container;
 use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Queue\Queue;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Queue\NullQueue;
 use Illuminate\Queue\SyncQueue;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
@@ -113,6 +116,75 @@ final class ScanPostUrlsSyncQueueTest extends TestCase
             $preview->retrieved_at,
             'the worker, not the request thread, sets retrieved_at — it is NULL until then'
         );
+    }
+
+    /**
+     * A new discussion's first post is created inside the discussion's DB
+     * transaction (core DiscussionResource::saveModel), so Posted fires — and
+     * the preview row is inserted — before anything is committed. A job pushed
+     * to Redis right there can be popped by an idle worker within
+     * milliseconds, find no row, and exit as if it had been deleted: the card
+     * then waits for the 5-minute sweep (seen live on a held first post).
+     * The push must wait for the commit.
+     */
+    public function test_inside_a_transaction_the_job_is_queued_only_after_commit(): void
+    {
+        $url = 'https://other.example.org/new-discussion-link';
+        $queue = $this->transactionAwareQueue();
+
+        $this->db->transaction(function () use ($queue, $url) {
+            $this->makeListener($queue)->handle($this->postedEventWithLink($url));
+
+            $this->assertSame([], $queue->pushed, 'nothing may reach the queue before the row it names is committed');
+        });
+
+        $this->assertCount(1, $queue->pushed, 'the fetch is queued once the transaction commits');
+        $this->assertInstanceOf(FetchPreviewJob::class, $queue->pushed[0]);
+        $this->assertNotNull(Preview::find($queue->pushed[0]->previewId), 'the job names a row the worker can see');
+    }
+
+    public function test_a_rolled_back_post_queues_no_fetch(): void
+    {
+        $queue = $this->transactionAwareQueue();
+
+        try {
+            $this->db->transaction(function () use ($queue) {
+                $this->makeListener($queue)->handle($this->postedEventWithLink('https://other.example.org/rolled-back'));
+                throw new \RuntimeException('post save failed');
+            });
+        } catch (\RuntimeException) {
+        }
+
+        $this->assertSame([], $queue->pushed, 'a job for a row that was never committed must not be queued');
+    }
+
+    /**
+     * A real Illuminate queue (pushes go through enqueueUsing(), as Redis
+     * does) wired to a real transactions manager, the way Flarum core binds
+     * `db.transactions` (flarum/framework#4787).
+     */
+    private function transactionAwareQueue(): NullQueue
+    {
+        $manager = new DatabaseTransactionsManager();
+        $this->db->setTransactionManager($manager);
+
+        $container = new Container();
+        $container->instance('db.transactions', $manager);
+
+        $queue = new class extends NullQueue {
+            /** @var list<object> */
+            public array $pushed = [];
+
+            public function push($job, $data = '', $queue = null)
+            {
+                return $this->enqueueUsing($job, 'payload', $queue, null, function () use ($job) {
+                    $this->pushed[] = $job;
+                });
+            }
+        };
+        $queue->setContainer($container);
+
+        return $queue;
     }
 
     public function test_an_existing_fresh_preview_is_linked_without_charge_or_fetch(): void
