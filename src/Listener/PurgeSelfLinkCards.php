@@ -55,14 +55,17 @@ final class PurgeSelfLinkCards
             return;
         }
 
-        // Narrowed in SQL to the three shapes a link to this discussion takes
-        // (`/d/12`, `/d/12-slug…`, `/d/12/…`), then confirmed by the parser:
-        // the LIKE alone would also match another forum's `/d/12`.
+        // Narrowed in SQL to the shapes a link to this discussion takes
+        // (`/d/12`, `/d/12-slug…`, `/d/12/…`, `/d/12?…`, `/d/12#…`), then
+        // confirmed by the parser: the LIKE alone would also match another
+        // forum's `/d/12`.
         $candidates = Preview::query()
             ->where(function ($q) use ($discussionId) {
                 $q->where('url', 'like', "%/d/{$discussionId}")
                     ->orWhere('url', 'like', "%/d/{$discussionId}-%")
-                    ->orWhere('url', 'like', "%/d/{$discussionId}/%");
+                    ->orWhere('url', 'like', "%/d/{$discussionId}/%")
+                    ->orWhere('url', 'like', "%/d/{$discussionId}?%")
+                    ->orWhere('url', 'like', "%/d/{$discussionId}#%");
             })
             ->get(['id', 'url']);
 

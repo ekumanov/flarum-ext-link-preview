@@ -4,7 +4,7 @@ namespace Ekumanov\LinkPreview\Tests\Unit;
 
 use Ekumanov\LinkPreview\Icon\IconStore;
 use Ekumanov\LinkPreview\LocalDiscussion\LocalDiscussionResolver;
-use Ekumanov\LinkPreview\Tests\Unit\Listener\InMemorySettings;
+use Ekumanov\LinkPreview\Tests\Support\InMemorySettings;
 use Ekumanov\LinkPreview\Parser\IconPicker;
 use Ekumanov\LinkPreview\Tests\Support\TempDisk;
 use Ekumanov\LinkPreview\PostResourceFields;

@@ -78,6 +78,22 @@ final class PurgeSelfLinkCardsTest extends TestCase
         $this->assertSame([101, 102, 103], $this->purgedPostIds());
     }
 
+    public function test_links_with_a_query_or_fragment_are_found_too(): void
+    {
+        $this->link(106, self::BASE.'/d/12?utm_source=x');   // the discussion, with a query
+        $this->link(107, self::BASE.'/d/12#reply');          // the discussion, with a fragment
+        $this->link(108, self::BASE.'/d/123?x=1');           // a different discussion
+
+        $discussion = new Discussion();
+        $discussion->id = 12;
+
+        $this->listener()->handle(new class($discussion) {
+            public function __construct(public Discussion $discussion) {}
+        });
+
+        $this->assertSame([101, 102, 103, 106, 107], $this->purgedPostIds());
+    }
+
     public function test_nothing_is_announced_when_nothing_links_there(): void
     {
         $this->listener()->handle($this->postEvent(55, 3));

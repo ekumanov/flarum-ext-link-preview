@@ -6,7 +6,7 @@ use Ekumanov\LinkPreview\Http\UrlValidator;
 use Ekumanov\LinkPreview\Listener\UrlExtractor;
 use Ekumanov\LinkPreview\LocalDiscussion\LocalDiscussionResolver;
 use Ekumanov\LinkPreview\Settings\SettingsRepository;
-use Flarum\Settings\SettingsRepositoryInterface;
+use Ekumanov\LinkPreview\Tests\Support\InMemorySettings;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -250,37 +250,6 @@ final class UrlExtractorTest extends TestCase
             new SettingsRepository($settings),
             new LocalDiscussionResolver($forumBase, $settings),
         );
-    }
-}
-
-/**
- * Minimal in-memory implementation of Flarum's settings interface, just for
- * driving UrlExtractor's tests.
- */
-final class InMemorySettings implements SettingsRepositoryInterface
-{
-    /** @param array<string,mixed> $values */
-    public function __construct(private array $values = []) {}
-
-    public function all(): array
-    {
-        return $this->values;
-    }
-
-    public function get(string $key, mixed $default = null): mixed
-    {
-        return $this->values[$key] ?? $default;
-    }
-
-    public function set(string $key, mixed $value): void
-    {
-        $this->values[$key] = $value;
-    }
-
-    public function delete(string $keyLike): void
-    {
-        // Real Flarum supports SQL LIKE patterns; tests don't need that.
-        unset($this->values[$keyLike]);
     }
 
     // --- non-fetchable media --------------------------------------------

@@ -3,7 +3,7 @@
 namespace Ekumanov\LinkPreview\Tests\Unit\LocalDiscussion;
 
 use Ekumanov\LinkPreview\LocalDiscussion\LocalDiscussionResolver;
-use Ekumanov\LinkPreview\Tests\Unit\Listener\InMemorySettings;
+use Ekumanov\LinkPreview\Tests\Support\InMemorySettings;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
